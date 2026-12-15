@@ -5,8 +5,9 @@ use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetSystemMetrics, GetWindowLongPtrW, HWND_TOPMOST, SM_CXSCREEN, SWP_NOACTIVATE,
-    SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    GWL_EXSTYLE, GetSystemMetrics, GetWindowLongPtrW, HWND_TOPMOST, SM_CXSCREEN, SM_CYSCREEN,
+    SWP_NOACTIVATE, SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos, WS_EX_APPWINDOW,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
 };
 
 use crate::platform::{TrayAction, build_cat_tray_rgba};
@@ -23,7 +24,7 @@ thread_local! {
     static TRAY_STATE: RefCell<Option<TrayState>> = const { RefCell::new(None) };
 }
 
-pub fn configure_island_window(frame: &eframe::Frame, width: f32, _height: f32) {
+pub fn configure_island_window(frame: &eframe::Frame, width: f32, height: f32) {
     let Ok(handle) = frame.window_handle() else {
         return;
     };
@@ -39,14 +40,16 @@ pub fn configure_island_window(frame: &eframe::Frame, width: f32, _height: f32) 
             & !(WS_EX_APPWINDOW as isize);
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new_style);
 
-        // Center horizontally at the top of the primary monitor
+        // Center horizontally at the bottom of the primary monitor (above taskbar)
         let screen_w = GetSystemMetrics(SM_CXSCREEN);
+        let screen_h = GetSystemMetrics(SM_CYSCREEN);
         let x = ((screen_w as f32 - width) * 0.5).max(0.0) as i32;
+        let y = ((screen_h as f32 - height) - 48.0).max(0.0) as i32;
         SetWindowPos(
             hwnd,
             HWND_TOPMOST,
             x,
-            4,
+            y,
             0,
             0,
             SWP_NOSIZE | SWP_NOACTIVATE,

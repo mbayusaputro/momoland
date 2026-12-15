@@ -275,6 +275,8 @@ fn score_meeting(m: &Meeting) -> u8 {
 pub enum IslandViewState {
     /// Quiet minimal thin pill / cat-ear pill.
     Idle,
+    /// Horizontal pill expanded on hover: [paw | next meeting | sync, settings, sound, expand].
+    HoverPill,
     /// H-5m (or configured lead time) compact reminder pill with countdown.
     CompactAlert,
     /// H-1m auto-popup urgent card with sound + prominent Join / Snooze.

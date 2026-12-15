@@ -248,7 +248,7 @@ pub fn render_expanded_content(
                             .color(TEXT_PRIMARY),
                     );
                     ui.label(
-                        RichText::new("Connect Google Calendar or Teams in Settings.")
+                        RichText::new("Add an ICS calendar feed in Settings.")
                             .size(11.5)
                             .color(TEXT_MUTED),
                     );
@@ -279,29 +279,6 @@ pub fn render_expanded_content(
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
                                     let p_col = platform_color(m.platform);
-                                    let (dot_rect, _) = ui.allocate_exact_size(
-                                        Vec2::new(8.0, 8.0),
-                                        egui::Sense::hover(),
-                                    );
-                                    ui.painter().circle_filled(dot_rect.center(), 4.0, p_col);
-
-                                    ui.vertical(|ui| {
-                                        ui.label(
-                                            RichText::new(truncate_str(&m.title, 30))
-                                                .size(12.0)
-                                                .color(TEXT_PRIMARY),
-                                        );
-                                        ui.label(
-                                            RichText::new(format!(
-                                                "{}  •  {}",
-                                                m.local_time_range(),
-                                                truncate_str(m.source.short_label(), 18)
-                                            ))
-                                            .size(10.5)
-                                            .color(TEXT_MUTED),
-                                        );
-                                    });
-
                                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                         if let Some(url) = m.launch_url() {
                                             if ui
@@ -311,6 +288,30 @@ pub fn render_expanded_content(
                                                 action = ExpandedAction::JoinMeeting(url);
                                             }
                                         }
+                                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                                            let (dot_rect, _) = ui.allocate_exact_size(
+                                                Vec2::new(8.0, 8.0),
+                                                egui::Sense::hover(),
+                                            );
+                                            ui.painter().circle_filled(dot_rect.center(), 4.0, p_col);
+
+                                            ui.vertical(|ui| {
+                                                ui.label(
+                                                    RichText::new(truncate_str(&m.title, 26))
+                                                        .size(12.0)
+                                                        .color(TEXT_PRIMARY),
+                                                );
+                                                ui.label(
+                                                    RichText::new(format!(
+                                                        "{}  •  {}",
+                                                        m.local_time_range(),
+                                                        truncate_str(m.source.short_label(), 16)
+                                                    ))
+                                                    .size(10.5)
+                                                    .color(TEXT_MUTED),
+                                                );
+                                            });
+                                        });
                                     });
                                 });
                             });

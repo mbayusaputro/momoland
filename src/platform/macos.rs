@@ -48,11 +48,11 @@ pub fn configure_island_window(frame: &eframe::Frame, width: f32, height: f32) {
                 | NSWindowCollectionBehavior::FullScreenAuxiliary,
         );
 
-        // Position centered at the very top of the main screen
+        // Position centered at the bottom of the main screen (above the Dock)
         if let Some(screen) = ns_window.screen().or_else(|| NSScreen::mainScreen(objc2::MainThreadMarker::new_unchecked())) {
-            let screen_frame = screen.frame();
-            let x = screen_frame.origin.x + (screen_frame.size.width - width as f64) * 0.5;
-            let y = screen_frame.origin.y + screen_frame.size.height - height as f64;
+            let visible = screen.visibleFrame();
+            let x = visible.origin.x + (visible.size.width - width as f64) * 0.5;
+            let y = visible.origin.y + 4.0;
             let target = NSRect::new(
                 NSPoint::new(x, y),
                 NSSize::new(width as f64, height as f64),

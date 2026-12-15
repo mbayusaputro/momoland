@@ -15,13 +15,14 @@ use crate::platform::{self, TrayAction};
 use crate::sound::{self, ChimeKind};
 use crate::ui::expanded::{ExpandedAction, render_expanded_content};
 use crate::ui::island::{
-    ear_headroom, paint_compact_alert_content, paint_idle_content, paint_island_shell,
+    HoverPillAction, ear_headroom, paint_compact_alert_content, paint_idle_content,
+    paint_island_shell, render_hover_pill_content,
 };
 use crate::ui::settings::{SettingsAction, SettingsDraft, render_settings_view};
 
 /// Window outer canvas dimensions (transparent area around the morphing island).
-pub const WINDOW_WIDTH: f32 = 440.0;
-pub const WINDOW_HEIGHT: f32 = 490.0;
+pub const WINDOW_WIDTH: f32 = 540.0;
+pub const WINDOW_HEIGHT: f32 = 500.0;
 
 pub struct NekoIslandApp {
     config: AppConfig,
@@ -65,8 +66,8 @@ impl NekoIslandApp {
         cc.egui_ctx.set_visuals(visuals);
 
         let (init_w, init_h) = match config.pill_style {
-            PillStyle::Cat => (46.0, 46.0),
-            PillStyle::Slim => (186.0, 28.0),
+            PillStyle::Cat => (32.0, 32.0),
+            PillStyle::Slim => (150.0, 24.0),
         };
 
         Self {
@@ -148,7 +149,10 @@ impl NekoIslandApp {
             .cloned();
 
         let Some(meeting) = next_meeting else {
-            if !self.manual_expanded && !self.forced_test_popup {
+            if !self.manual_expanded
+                && !self.forced_test_popup
+                && self.view_state != IslandViewState::HoverPill
+            {
                 self.view_state = IslandViewState::Idle;
             }
             return;
@@ -161,7 +165,10 @@ impl NekoIslandApp {
         let rem = self.reminders.entry(meeting.id.clone()).or_default();
 
         if rem.dismissed || rem.is_snoozed(now) {
-            if !self.manual_expanded && !self.forced_test_popup {
+            if !self.manual_expanded
+                && !self.forced_test_popup
+                && self.view_state != IslandViewState::HoverPill
+            {
                 self.view_state = IslandViewState::Idle;
             }
             return;
@@ -199,13 +206,19 @@ impl NekoIslandApp {
                     );
                 }
             }
-            if !self.manual_expanded && !self.forced_test_popup {
+            if !self.manual_expanded
+                && !self.forced_test_popup
+                && self.view_state != IslandViewState::HoverPill
+            {
                 self.view_state = IslandViewState::CompactAlert;
             }
             return;
         }
 
-        if !self.manual_expanded && !self.forced_test_popup {
+        if !self.manual_expanded
+            && !self.forced_test_popup
+            && self.view_state != IslandViewState::HoverPill
+        {
             self.view_state = IslandViewState::Idle;
         }
     }
@@ -213,23 +226,42 @@ impl NekoIslandApp {
     fn target_dimensions(&self) -> (f32, f32) {
         match self.view_state {
             IslandViewState::Idle => match self.config.pill_style {
-                PillStyle::Cat => (46.0, 46.0),
-                PillStyle::Slim => (186.0, 28.0),
+                PillStyle::Cat => (32.0, 32.0),
+                PillStyle::Slim => (150.0, 24.0),
             },
+            IslandViewState::HoverPill => (320.0, 38.0),
             IslandViewState::CompactAlert => (310.0, 38.0),
-            IslandViewState::AutoPopup => (404.0, 186.0),
-            IslandViewState::Expanded => {
-                let extra_rows = self
+            IslandViewState::AutoPopup => {
+                let has_url = self
                     .meetings
                     .iter()
-                    .filter(|m| !m.is_past(Utc::now()))
-                    .count()
-                    .saturating_sub(1)
-                    .min(3);
-                let h = 218.0 + (extra_rows as f32) * 46.0;
-                (404.0, h.min(385.0))
+                    .find(|m| !m.is_past(Utc::now()))
+                    .and_then(|m| m.launch_url())
+                    .is_some();
+                let w = if has_url { 440.0 } else { 390.0 };
+                (w, 192.0)
             }
-            IslandViewState::Settings => (420.0, 460.0),
+            IslandViewState::Expanded => {
+                let now = Utc::now();
+                let active: Vec<_> = self
+                    .meetings
+                    .iter()
+                    .filter(|m| !m.is_past(now))
+                    .collect();
+                let w = match active.first() {
+                    None => 340.0,
+                    Some(hero) if hero.launch_url().is_some() => 410.0,
+                    Some(_) => 360.0,
+                };
+                let extra_rows = active.len().saturating_sub(1).min(3);
+                let h = if active.is_empty() {
+                    188.0
+                } else {
+                    224.0 + (extra_rows as f32) * 46.0
+                };
+                (w, h.min(395.0))
+            }
+            IslandViewState::Settings => (430.0, 460.0),
         }
     }
 
@@ -273,17 +305,18 @@ impl eframe::App for NekoIslandApp {
             || (self.cur_height - target_h).abs() > 0.4;
 
         let headroom = ear_headroom(self.config.pill_style);
-        let top_margin = headroom + 4.0;
+        let bottom_margin = 6.0;
         let screen_rect = ctx.screen_rect();
         let center_x = screen_rect.center().x;
+        let bottom_y = screen_rect.bottom() - bottom_margin;
 
         let body_rect = Rect::from_min_size(
-            Pos2::new(center_x - self.cur_width * 0.5, top_margin),
+            Pos2::new(center_x - self.cur_width * 0.5, bottom_y - self.cur_height),
             Vec2::new(self.cur_width, self.cur_height),
         );
 
-        // Hover / Click detection over the island (including cat ears)
-        let interactive_rect = body_rect.expand2(Vec2::new(6.0, headroom));
+        // Hover / Click detection over the island
+        let interactive_rect = body_rect.expand2(Vec2::new(6.0, headroom + 4.0));
         let pointer_pos = ctx.input(|i| i.pointer.hover_pos());
         let is_hovered = pointer_pos.map(|p| interactive_rect.contains(p)).unwrap_or(false);
         let clicked_inside =
@@ -293,11 +326,23 @@ impl eframe::App for NekoIslandApp {
             self.view_state,
             IslandViewState::Idle | IslandViewState::CompactAlert
         ) {
-            if is_hovered || clicked_inside {
+            if clicked_inside {
                 self.hover_leave_at = None;
+                self.manual_expanded = true;
                 self.view_state = IslandViewState::Expanded;
-                if clicked_inside {
-                    self.manual_expanded = true;
+            } else if is_hovered {
+                self.hover_leave_at = None;
+                self.view_state = IslandViewState::HoverPill;
+            }
+        } else if self.view_state == IslandViewState::HoverPill {
+            if is_hovered {
+                self.hover_leave_at = None;
+            } else {
+                let leave_start = *self.hover_leave_at.get_or_insert_with(Instant::now);
+                if leave_start.elapsed().as_millis() > 420 {
+                    self.hover_leave_at = None;
+                    self.view_state = IslandViewState::Idle;
+                    self.evaluate_reminders(now);
                 }
             }
         } else if self.view_state == IslandViewState::Expanded && !self.manual_expanded {
@@ -339,6 +384,35 @@ impl eframe::App for NekoIslandApp {
                             time_secs,
                         );
                     }
+                    IslandViewState::HoverPill => {
+                        match render_hover_pill_content(
+                            ui,
+                            body_rect,
+                            next_meeting.as_ref(),
+                            now,
+                            self.config.sound_enabled,
+                        ) {
+                            HoverPillAction::None => {}
+                            HoverPillAction::ExpandSchedule => {
+                                self.manual_expanded = true;
+                                self.view_state = IslandViewState::Expanded;
+                            }
+                            HoverPillAction::RefreshNow => {
+                                self.status_banner = Some("Syncing calendars...".into());
+                                let _ = self
+                                    .cmd_tx
+                                    .send(SyncCommand::RefreshNow(self.config.clone()));
+                            }
+                            HoverPillAction::OpenSettings => {
+                                self.manual_expanded = true;
+                                self.view_state = IslandViewState::Settings;
+                            }
+                            HoverPillAction::ToggleSound => {
+                                self.config.sound_enabled = !self.config.sound_enabled;
+                                let _ = self.config.save();
+                            }
+                        }
+                    }
                     IslandViewState::CompactAlert => {
                         if let Some(ref m) = next_meeting {
                             paint_compact_alert_content(ui, body_rect, m, now);
@@ -354,12 +428,17 @@ impl eframe::App for NekoIslandApp {
                         }
                     }
                     IslandViewState::AutoPopup | IslandViewState::Expanded => {
-                        let content_rect = body_rect.shrink2(Vec2::new(14.0, 12.0));
+                        let target_rect = Rect::from_min_size(
+                            Pos2::new(center_x - target_w * 0.5, bottom_y - target_h),
+                            Vec2::new(target_w, target_h),
+                        );
+                        let content_rect = target_rect.shrink2(Vec2::new(16.0, 12.0));
                         let mut child_ui = ui.new_child(
                             egui::UiBuilder::new()
                                 .max_rect(content_rect)
                                 .layout(egui::Layout::top_down(egui::Align::LEFT)),
                         );
+                        child_ui.set_clip_rect(body_rect.shrink2(Vec2::new(6.0, 6.0)));
 
                         let action = render_expanded_content(
                             &mut child_ui,
@@ -449,12 +528,17 @@ impl eframe::App for NekoIslandApp {
                         }
                     }
                     IslandViewState::Settings => {
-                        let content_rect = body_rect.shrink2(Vec2::new(14.0, 12.0));
+                        let target_rect = Rect::from_min_size(
+                            Pos2::new(center_x - target_w * 0.5, bottom_y - target_h),
+                            Vec2::new(target_w, target_h),
+                        );
+                        let content_rect = target_rect.shrink2(Vec2::new(16.0, 12.0));
                         let mut child_ui = ui.new_child(
                             egui::UiBuilder::new()
                                 .max_rect(content_rect)
                                 .layout(egui::Layout::top_down(egui::Align::LEFT)),
                         );
+                        child_ui.set_clip_rect(body_rect.shrink2(Vec2::new(6.0, 6.0)));
 
                         let action = render_settings_view(
                             &mut child_ui,

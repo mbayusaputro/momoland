@@ -45,7 +45,7 @@ pub fn paint_island_shell(
     let is_alert = view_state == IslandViewState::CompactAlert;
 
     let radius = match view_state {
-        IslandViewState::Idle => (body_rect.height() * 0.5).min(28.0),
+        IslandViewState::Idle | IslandViewState::HoverPill => (body_rect.height() * 0.5).min(28.0),
         IslandViewState::CompactAlert => (body_rect.height() * 0.5).min(20.0),
         IslandViewState::AutoPopup | IslandViewState::Expanded | IslandViewState::Settings => 22.0,
     };
@@ -120,7 +120,7 @@ pub fn paint_idle_content(
     } else {
         Color32::from_rgb(232, 236, 244)
     };
-    paint_paw_icon(painter, center, paw_color, 1.65);
+    paint_paw_icon(painter, center, paw_color, 1.15);
 }
 
 fn paint_paw_icon(painter: &egui::Painter, c: Pos2, color: Color32, scale: f32) {
@@ -134,6 +134,110 @@ fn paint_paw_icon(painter: &egui::Painter, c: Pos2, color: Color32, scale: f32) 
             color,
         );
     }
+}
+
+/// Actions triggered from the horizontal HoverPill.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HoverPillAction {
+    None,
+    ExpandSchedule,
+    RefreshNow,
+    OpenSettings,
+    ToggleSound,
+}
+
+/// Render the horizontal HoverPill: [paw | next meeting | sync, settings, sound, expand].
+pub fn render_hover_pill_content(
+    ui: &mut Ui,
+    body_rect: Rect,
+    next_meeting: Option<&Meeting>,
+    now: chrono::DateTime<chrono::Utc>,
+    sound_enabled: bool,
+) -> HoverPillAction {
+    let mut action = HoverPillAction::None;
+
+    let paw_color = if let Some(m) = next_meeting {
+        if m.is_ongoing(now) || m.seconds_until_start(now) <= 15 * 60 {
+            ACCENT_CAT_PINK
+        } else {
+            Color32::from_rgb(232, 236, 244)
+        }
+    } else {
+        Color32::from_rgb(232, 236, 244)
+    };
+
+    // Draw paw on the left edge of the horizontal pill
+    let paw_center = Pos2::new(body_rect.left() + 19.0, body_rect.center().y);
+    paint_paw_icon(ui.painter(), paw_center, paw_color, 1.15);
+
+    let content_rect = Rect::from_min_max(
+        Pos2::new(body_rect.left() + 36.0, body_rect.top() + 4.0),
+        Pos2::new(body_rect.right() - 10.0, body_rect.bottom() - 4.0),
+    );
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(content_rect)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    child.set_clip_rect(body_rect.shrink2(Vec2::new(4.0, 2.0)));
+
+    child.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = 3.0;
+
+        if ui
+            .small_button(egui::RichText::new("⌃").size(12.0).color(TEXT_PRIMARY))
+            .on_hover_text("Show Schedule")
+            .clicked()
+        {
+            action = HoverPillAction::ExpandSchedule;
+        }
+        if ui
+            .small_button(egui::RichText::new("⚙").size(12.0).color(TEXT_MUTED))
+            .on_hover_text("Settings")
+            .clicked()
+        {
+            action = HoverPillAction::OpenSettings;
+        }
+        if ui
+            .small_button(egui::RichText::new("↻").size(12.0).color(TEXT_MUTED))
+            .on_hover_text("Sync Calendars")
+            .clicked()
+        {
+            action = HoverPillAction::RefreshNow;
+        }
+        let sound_icon = if sound_enabled { "🔔" } else { "🔕" };
+        if ui
+            .small_button(egui::RichText::new(sound_icon).size(11.5).color(TEXT_MUTED))
+            .on_hover_text(if sound_enabled { "Mute Sound" } else { "Unmute Sound" })
+            .clicked()
+        {
+            action = HoverPillAction::ToggleSound;
+        }
+
+        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            let summary = if let Some(m) = next_meeting {
+                let start_local = m.start.with_timezone(&chrono::Local).format("%H:%M");
+                format!("{} {}", start_local, truncate_str(&m.title, 15))
+            } else {
+                "All clear".to_string()
+            };
+            if ui
+                .add(
+                    egui::Button::new(
+                        egui::RichText::new(summary).size(11.5).color(TEXT_PRIMARY),
+                    )
+                    .fill(Color32::TRANSPARENT)
+                    .frame(false),
+                )
+                .on_hover_text("Click to open schedule")
+                .clicked()
+            {
+                action = HoverPillAction::ExpandSchedule;
+            }
+        });
+    });
+
+    action
 }
 
 /// Render the H-5m Compact Alert pill content.
