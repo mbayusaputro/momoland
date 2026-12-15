@@ -4,7 +4,6 @@ mod calendar;
 mod config;
 mod models;
 mod platform;
-mod secrets;
 mod sound;
 mod ui;
 

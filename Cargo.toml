@@ -38,8 +38,9 @@ keyring = { version = "3", features = ["apple-native", "windows-native", "sync-s
 # Open meeting links (Google Meet / Microsoft Teams / Zoom)
 open = "5"
 
-# Audio notification chime
-rodio = { version = "0.20", default-features = false }
+# Audio notification chime & custom MP3/WAV playback
+rodio = { version = "0.20", default-features = false, features = ["symphonia-mp3", "wav"] }
+rfd = "0.15"
 
 # Logging & errors
 anyhow = "1"

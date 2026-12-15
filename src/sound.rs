@@ -1,6 +1,8 @@
 use rodio::buffer::SamplesBuffer;
-use rodio::{OutputStream, Sink};
+use rodio::{Decoder, OutputStream, Sink};
 use std::f32::consts::PI;
+use std::fs::File;
+use std::io::BufReader;
 
 /// Notification sound style.
 #[derive(Debug, Clone, Copy)]
@@ -11,14 +13,36 @@ pub enum ChimeKind {
     UrgentPopup,
 }
 
-/// Play a synthesized pleasant chime asynchronously on a background thread.
-/// Pure Rust PCM synthesis — zero external audio files required.
-pub fn play_chime(kind: ChimeKind) {
+/// Play a custom audio file (if configured & valid) or fall back to the synthesized chime.
+pub fn play_chime(kind: ChimeKind, custom_sound_path: Option<&str>) {
+    let custom = custom_sound_path
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(str::to_string);
     std::thread::spawn(move || {
+        if let Some(ref path) = custom {
+            match play_file_blocking(path) {
+                Ok(()) => return,
+                Err(err) => {
+                    tracing::warn!("Could not play custom sound '{path}': {err}; falling back to chime");
+                }
+            }
+        }
         if let Err(err) = play_chime_blocking(kind) {
             tracing::warn!("Could not play notification chime: {err}");
         }
     });
+}
+
+fn play_file_blocking(path: &str) -> anyhow::Result<()> {
+    let file = File::open(path)?;
+    let reader = BufReader::new(file);
+    let source = Decoder::new(reader)?;
+    let (_stream, stream_handle) = OutputStream::try_default()?;
+    let sink = Sink::try_new(&stream_handle)?;
+    sink.append(source);
+    sink.sleep_until_end();
+    Ok(())
 }
 
 fn play_chime_blocking(kind: ChimeKind) -> anyhow::Result<()> {

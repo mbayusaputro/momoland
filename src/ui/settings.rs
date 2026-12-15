@@ -1,4 +1,4 @@
-use egui::{Align, Color32, CornerRadius, Layout, RichText, Stroke, Ui};
+use egui::{Align, CornerRadius, Layout, RichText, Stroke, Ui};
 
 use crate::config::{AppConfig, IcsFeedConfig, PillStyle};
 use crate::ui::island::{
@@ -11,10 +11,7 @@ pub enum SettingsAction {
     None,
     Close,
     SaveAndRefresh,
-    ConnectGoogle,
-    DisconnectGoogle,
-    ConnectTeams,
-    DisconnectTeams,
+    BrowseSound,
     TestSound,
 }
 
@@ -34,7 +31,7 @@ pub fn render_settings_view(
 
     ui.horizontal(|ui| {
         ui.label(
-            RichText::new("Settings & Accounts")
+            RichText::new("Settings & Calendars")
                 .size(14.0)
                 .strong()
                 .color(TEXT_PRIMARY),
@@ -59,136 +56,7 @@ pub fn render_settings_view(
     egui::ScrollArea::vertical()
         .max_height(370.0)
         .show(ui, |ui| {
-            // 1. Microsoft Teams Account
-            egui::Frame::NONE
-                .fill(BG_CARD)
-                .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
-                .corner_radius(CornerRadius::same(12))
-                .inner_margin(10.0)
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new("Microsoft Teams (Graph API)")
-                                .size(12.5)
-                                .strong()
-                                .color(Color32::from_rgb(124, 132, 240)),
-                        );
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if config.teams.connected {
-                                ui.label(
-                                    RichText::new(format!("● {}", config.teams.label))
-                                        .size(10.5)
-                                        .color(ACCENT_GREEN),
-                                );
-                            } else {
-                                ui.label(
-                                    RichText::new("○ Not connected")
-                                        .size(10.5)
-                                        .color(TEXT_MUTED),
-                                );
-                            }
-                        });
-                    });
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("Client ID:").size(11.0).color(TEXT_MUTED));
-                        ui.text_edit_singleline(&mut config.teams.client_id);
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("Tenant ID:").size(11.0).color(TEXT_MUTED));
-                        ui.text_edit_singleline(&mut config.teams.tenant_id);
-                    });
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        if config.teams.connected {
-                            if ui
-                                .small_button(RichText::new("Disconnect Teams").color(ACCENT_CORAL))
-                                .clicked()
-                            {
-                                action = SettingsAction::DisconnectTeams;
-                            }
-                        } else if ui
-                            .small_button(
-                                RichText::new("Sign in Microsoft Teams").color(Color32::WHITE),
-                            )
-                            .clicked()
-                        {
-                            action = SettingsAction::ConnectTeams;
-                        }
-                        ui.checkbox(&mut config.teams.enabled, "Enabled");
-                    });
-                });
-
-            ui.add_space(8.0);
-
-            // 2. Google Calendar Account (separate email supported!)
-            egui::Frame::NONE
-                .fill(BG_CARD)
-                .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
-                .corner_radius(CornerRadius::same(12))
-                .inner_margin(10.0)
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new("Google Calendar (Separate Email OK)")
-                                .size(12.5)
-                                .strong()
-                                .color(Color32::from_rgb(52, 211, 153)),
-                        );
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if config.google.connected {
-                                ui.label(
-                                    RichText::new(format!("● {}", config.google.label))
-                                        .size(10.5)
-                                        .color(ACCENT_GREEN),
-                                );
-                            } else {
-                                ui.label(
-                                    RichText::new("○ Not connected")
-                                        .size(10.5)
-                                        .color(TEXT_MUTED),
-                                );
-                            }
-                        });
-                    });
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("Client ID:").size(11.0).color(TEXT_MUTED));
-                        ui.text_edit_singleline(&mut config.google.client_id);
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("Secret:   ").size(11.0).color(TEXT_MUTED));
-                        ui.add(
-                            egui::TextEdit::singleline(&mut config.google.client_secret)
-                                .password(true),
-                        );
-                    });
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        if config.google.connected {
-                            if ui
-                                .small_button(
-                                    RichText::new("Disconnect Google").color(ACCENT_CORAL),
-                                )
-                                .clicked()
-                            {
-                                action = SettingsAction::DisconnectGoogle;
-                            }
-                        } else if ui
-                            .small_button(
-                                RichText::new("Sign in Google Calendar").color(Color32::WHITE),
-                            )
-                            .clicked()
-                        {
-                            action = SettingsAction::ConnectGoogle;
-                        }
-                        ui.checkbox(&mut config.google.enabled, "Enabled");
-                    });
-                });
-
-            ui.add_space(8.0);
-
-            // 3. ICS Feed Fallback (zero OAuth / bypass IT Admin Consent)
+            // 1. ICS Calendar Feeds
             egui::Frame::NONE
                 .fill(BG_CARD)
                 .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
@@ -196,7 +64,7 @@ pub fn render_settings_view(
                 .inner_margin(10.0)
                 .show(ui, |ui| {
                     ui.label(
-                        RichText::new("ICS Calendar Feeds (No OAuth Fallback)")
+                        RichText::new("ICS Calendar Feeds")
                             .size(12.5)
                             .strong()
                             .color(ACCENT_AMBER),
@@ -297,8 +165,28 @@ pub fn render_settings_view(
 
                     ui.horizontal(|ui| {
                         ui.checkbox(&mut config.sound_enabled, "Notification Sound");
-                        if ui.small_button("🔊 Test Chime").clicked() {
+                        if ui.small_button("🔊 Test").clicked() {
                             action = SettingsAction::TestSound;
+                        }
+                    });
+
+                    ui.horizontal(|ui| {
+                        let sound_label = config
+                            .custom_sound_path
+                            .as_deref()
+                            .and_then(|p| std::path::Path::new(p).file_name())
+                            .and_then(|n| n.to_str())
+                            .unwrap_or("Default Chime");
+                        ui.label(RichText::new("Sound:").size(11.5).color(TEXT_MUTED));
+                        ui.label(RichText::new(sound_label).size(11.5).color(TEXT_PRIMARY));
+                        if ui.small_button("Browse...").clicked() {
+                            action = SettingsAction::BrowseSound;
+                        }
+                        if config.custom_sound_path.is_some()
+                            && ui.small_button(RichText::new("Reset").color(ACCENT_CORAL)).clicked()
+                        {
+                            config.custom_sound_path = None;
+                            let _ = config.save();
                         }
                     });
 

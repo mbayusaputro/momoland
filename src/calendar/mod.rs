@@ -1,8 +1,5 @@
-pub mod google;
 pub mod ics;
 pub mod mock;
-pub mod oauth;
-pub mod teams;
 
 use chrono::{DateTime, Utc};
 use tokio::sync::mpsc;
@@ -14,8 +11,6 @@ use crate::models::{Meeting, merge_and_deduplicate};
 #[derive(Debug, Clone)]
 pub enum SyncCommand {
     RefreshNow(AppConfig),
-    ConnectGoogle(AppConfig),
-    ConnectTeams(AppConfig),
 }
 
 /// Events sent back from the background worker to the egui UI.
@@ -26,16 +21,9 @@ pub enum SyncEvent {
         synced_at: DateTime<Utc>,
         warnings: Vec<String>,
     },
-    GoogleConnected {
-        email: Option<String>,
-    },
-    TeamsConnected {
-        email: Option<String>,
-    },
-    Error(String),
 }
 
-/// Spawn the background Tokio task that handles periodic sync + on-demand OAuth login.
+/// Spawn the background Tokio task that handles periodic ICS calendar sync.
 pub fn spawn_sync_worker(
     rt: &tokio::runtime::Handle,
     initial_config: AppConfig,
@@ -73,38 +61,6 @@ pub fn spawn_sync_worker(
                             }
                             run_sync(&http, &cfg, &ev_tx).await;
                         }
-                        SyncCommand::ConnectGoogle(new_cfg) => {
-                            cfg = new_cfg;
-                            match google::connect_google(&http, &cfg.google).await {
-                                Ok(tok) => {
-                                    cfg.google.connected = true;
-                                    if let Some(ref email) = tok.account_email {
-                                        cfg.google.label = email.clone();
-                                    }
-                                    let _ = ev_tx.send(SyncEvent::GoogleConnected { email: tok.account_email });
-                                    run_sync(&http, &cfg, &ev_tx).await;
-                                }
-                                Err(e) => {
-                                    let _ = ev_tx.send(SyncEvent::Error(format!("Google login failed: {e}")));
-                                }
-                            }
-                        }
-                        SyncCommand::ConnectTeams(new_cfg) => {
-                            cfg = new_cfg;
-                            match teams::connect_teams(&http, &cfg.teams).await {
-                                Ok(tok) => {
-                                    cfg.teams.connected = true;
-                                    if let Some(ref email) = tok.account_email {
-                                        cfg.teams.label = email.clone();
-                                    }
-                                    let _ = ev_tx.send(SyncEvent::TeamsConnected { email: tok.account_email });
-                                    run_sync(&http, &cfg, &ev_tx).await;
-                                }
-                                Err(e) => {
-                                    let _ = ev_tx.send(SyncEvent::Error(format!("Teams login failed: {e}")));
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -121,21 +77,6 @@ async fn run_sync(
 ) {
     let mut all_meetings = Vec::new();
     let mut warnings = Vec::new();
-
-    // Fetch Google Calendar & Microsoft Teams concurrently
-    let (google_res, teams_res) = tokio::join!(
-        google::fetch_google_meetings(http, &cfg.google),
-        teams::fetch_teams_meetings(http, &cfg.teams),
-    );
-
-    match google_res {
-        Ok(list) => all_meetings.extend(list),
-        Err(e) => warnings.push(format!("Google: {e}")),
-    }
-    match teams_res {
-        Ok(list) => all_meetings.extend(list),
-        Err(e) => warnings.push(format!("Teams: {e}")),
-    }
 
     // Fetch enabled ICS feeds
     for feed in &cfg.ics_feeds {

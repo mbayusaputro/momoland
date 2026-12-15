@@ -1,4 +1,4 @@
-name: Build Neko Island (Windows & macOS)
+name: Build MomoLand (Windows & macOS)
 
 on:
   push:
@@ -24,15 +24,11 @@ jobs:
         include:
           - os: macos-latest
             target: aarch64-apple-darwin
-            artifact: neko-island-macos-arm64
-            bin: neko-island
-          - os: macos-13
-            target: x86_64-apple-darwin
-            artifact: neko-island-macos-x64
+            artifact: momoland-macos-arm64
             bin: neko-island
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            artifact: neko-island-windows-x64
+            artifact: momoland-windows-x64
             bin: neko-island.exe
     runs-on: ${{ matrix.os }}
     steps:
@@ -42,8 +38,11 @@ jobs:
           targets: ${{ matrix.target }}
       - name: Build release binary
         run: cargo build --release --target ${{ matrix.target }}
+      - name: Bundle macOS .app
+        if: runner.os == 'macOS'
+        run: bash scripts/bundle-macos.sh ${{ matrix.target }}
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: target/${{ matrix.target }}/release/${{ matrix.bin }}
+          path: ${{ runner.os == 'macOS' && format('target/{0}/release/MomoLand.app', matrix.target) || format('target/{0}/release/{1}', matrix.target, matrix.bin) }}

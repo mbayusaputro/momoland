@@ -12,7 +12,6 @@ use crate::calendar::{SyncCommand, SyncEvent};
 use crate::config::{AppConfig, PillStyle};
 use crate::models::{IslandViewState, Meeting, ReminderState};
 use crate::platform::{self, TrayAction};
-use crate::secrets;
 use crate::sound::{self, ChimeKind};
 use crate::ui::expanded::{ExpandedAction, render_expanded_content};
 use crate::ui::island::{
@@ -66,7 +65,7 @@ impl NekoIslandApp {
         cc.egui_ctx.set_visuals(visuals);
 
         let (init_w, init_h) = match config.pill_style {
-            PillStyle::Cat => (300.0, 52.0),
+            PillStyle::Cat => (46.0, 46.0),
             PillStyle::Slim => (186.0, 28.0),
         };
 
@@ -105,25 +104,6 @@ impl NekoIslandApp {
                     } else {
                         self.status_banner = Some(warnings.join(" | "));
                     }
-                }
-                SyncEvent::GoogleConnected { email } => {
-                    self.config.google.connected = true;
-                    if let Some(e) = email {
-                        self.config.google.label = e;
-                    }
-                    let _ = self.config.save();
-                    self.status_banner = Some("Google Calendar connected!".into());
-                }
-                SyncEvent::TeamsConnected { email } => {
-                    self.config.teams.connected = true;
-                    if let Some(e) = email {
-                        self.config.teams.label = e;
-                    }
-                    let _ = self.config.save();
-                    self.status_banner = Some("Microsoft Teams connected!".into());
-                }
-                SyncEvent::Error(msg) => {
-                    self.status_banner = Some(msg);
                 }
             }
         }
@@ -192,7 +172,10 @@ impl NekoIslandApp {
             if !rem.played_h1_sound {
                 rem.played_h1_sound = true;
                 if self.config.sound_enabled {
-                    sound::play_chime(ChimeKind::UrgentPopup);
+                    sound::play_chime(
+                        ChimeKind::UrgentPopup,
+                        self.config.custom_sound_path.as_deref(),
+                    );
                 }
             }
             if !rem.auto_popped_h1 {
@@ -210,7 +193,10 @@ impl NekoIslandApp {
             if !rem.played_h5_sound && secs > h1_secs {
                 rem.played_h5_sound = true;
                 if self.config.sound_enabled {
-                    sound::play_chime(ChimeKind::SoftReminder);
+                    sound::play_chime(
+                        ChimeKind::SoftReminder,
+                        self.config.custom_sound_path.as_deref(),
+                    );
                 }
             }
             if !self.manual_expanded && !self.forced_test_popup {
@@ -227,7 +213,7 @@ impl NekoIslandApp {
     fn target_dimensions(&self) -> (f32, f32) {
         match self.view_state {
             IslandViewState::Idle => match self.config.pill_style {
-                PillStyle::Cat => (300.0, 52.0),
+                PillStyle::Cat => (46.0, 46.0),
                 PillStyle::Slim => (186.0, 28.0),
             },
             IslandViewState::CompactAlert => (310.0, 38.0),
@@ -454,7 +440,10 @@ impl eframe::App for NekoIslandApp {
                                 self.manual_expanded = false;
                                 self.view_state = IslandViewState::AutoPopup;
                                 if self.config.sound_enabled {
-                                    sound::play_chime(ChimeKind::UrgentPopup);
+                                    sound::play_chime(
+                                        ChimeKind::UrgentPopup,
+                                        self.config.custom_sound_path.as_deref(),
+                                    );
                                 }
                             }
                         }
@@ -488,42 +477,21 @@ impl eframe::App for NekoIslandApp {
                                     .cmd_tx
                                     .send(SyncCommand::RefreshNow(self.config.clone()));
                             }
-                            SettingsAction::ConnectGoogle => {
-                                let _ = self.config.save();
-                                self.status_banner =
-                                    Some("Opening browser for Google Calendar sign-in...".into());
-                                let _ = self
-                                    .cmd_tx
-                                    .send(SyncCommand::ConnectGoogle(self.config.clone()));
-                            }
-                            SettingsAction::DisconnectGoogle => {
-                                secrets::delete_token(&self.config.google.id);
-                                self.config.google.connected = false;
-                                self.config.google.label = "Google Calendar".into();
-                                let _ = self.config.save();
-                                let _ = self
-                                    .cmd_tx
-                                    .send(SyncCommand::RefreshNow(self.config.clone()));
-                            }
-                            SettingsAction::ConnectTeams => {
-                                let _ = self.config.save();
-                                self.status_banner =
-                                    Some("Opening browser for Microsoft Teams sign-in...".into());
-                                let _ = self
-                                    .cmd_tx
-                                    .send(SyncCommand::ConnectTeams(self.config.clone()));
-                            }
-                            SettingsAction::DisconnectTeams => {
-                                secrets::delete_token(&self.config.teams.id);
-                                self.config.teams.connected = false;
-                                self.config.teams.label = "Microsoft Teams".into();
-                                let _ = self.config.save();
-                                let _ = self
-                                    .cmd_tx
-                                    .send(SyncCommand::RefreshNow(self.config.clone()));
+                            SettingsAction::BrowseSound => {
+                                if let Some(path) = rfd::FileDialog::new()
+                                    .add_filter("Audio", &["mp3", "wav"])
+                                    .pick_file()
+                                {
+                                    self.config.custom_sound_path =
+                                        Some(path.to_string_lossy().to_string());
+                                    let _ = self.config.save();
+                                }
                             }
                             SettingsAction::TestSound => {
-                                sound::play_chime(ChimeKind::UrgentPopup);
+                                sound::play_chime(
+                                    ChimeKind::UrgentPopup,
+                                    self.config.custom_sound_path.as_deref(),
+                                );
                             }
                         }
                     }
