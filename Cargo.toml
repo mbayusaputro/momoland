@@ -1,0 +1,70 @@
+[package]
+name = "neko-island"
+version = "0.1.0"
+edition = "2024"
+description = "Pure Rust Dynamic Island (with optional Cat-Ear Pill) for Windows & macOS — meeting reminders for Google Calendar & Microsoft Teams"
+license = "MIT"
+
+[dependencies]
+# Pure Rust GUI
+eframe = { version = "0.31", default-features = true }
+egui = "0.31"
+
+# Async runtime & HTTP
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "net", "io-util"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+
+# Serialization & config
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+directories = "6"
+
+# Date & time
+chrono = { version = "0.4", features = ["serde"] }
+
+# OAuth2 PKCE & crypto helpers
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.9"
+url = "2"
+
+# ICS calendar parsing
+icalendar = "0.16"
+regex = "1"
+
+# OS Keychain / Credential Manager
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
+
+# Open meeting links (Google Meet / Microsoft Teams / Zoom)
+open = "5"
+
+# Audio notification chime
+rodio = { version = "0.20", default-features = false }
+
+# Logging & errors
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Window handle interop for native OS hooks
+raw-window-handle = "0.6"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSGeometry"] }
+objc2-app-kit = { version = "0.3", features = ["NSWindow", "NSPanel", "NSScreen", "NSColor", "NSView"] }
+tray-icon = "0.20"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Graphics_Gdi",
+] }
+tray-icon = "0.20"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

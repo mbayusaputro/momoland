@@ -1,0 +1,49 @@
+name: Build Neko Island (Windows & macOS)
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux audio/GUI build dependencies
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libdbus-1-dev
+      - name: Run unit tests
+        run: cargo test --verbose
+
+  build-release:
+    strategy:
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            artifact: neko-island-macos-arm64
+            bin: neko-island
+          - os: macos-13
+            target: x86_64-apple-darwin
+            artifact: neko-island-macos-x64
+            bin: neko-island
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            artifact: neko-island-windows-x64
+            bin: neko-island.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Build release binary
+        run: cargo build --release --target ${{ matrix.target }}
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: target/${{ matrix.target }}/release/${{ matrix.bin }}
