@@ -3,11 +3,11 @@ use std::cell::RefCell;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
-use windows_sys::Win32::Foundation::HWND;
+use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetSystemMetrics, GetWindowLongPtrW, HWND_TOPMOST, SM_CXSCREEN, SM_CYSCREEN,
-    SWP_NOACTIVATE, SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos, WS_EX_APPWINDOW,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    GWL_EXSTYLE, GetCursorPos, GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST,
+    SM_CXSCREEN, SM_CYSCREEN, SWP_NOACTIVATE, SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos,
+    WS_EX_APPWINDOW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
 };
 
 use crate::platform::{TrayAction, build_cat_tray_rgba};
@@ -54,6 +54,45 @@ pub fn configure_island_window(frame: &eframe::Frame, width: f32, height: f32) {
             0,
             SWP_NOSIZE | SWP_NOACTIVATE,
         );
+    }
+}
+
+pub fn update_click_through(
+    frame: &eframe::Frame,
+    interactive_rect: egui::Rect,
+    pixels_per_point: f32,
+) -> Option<bool> {
+    let handle = frame.window_handle().ok()?;
+    let RawWindowHandle::Win32(win32) = handle.as_raw() else {
+        return None;
+    };
+
+    unsafe {
+        let hwnd = win32.hwnd.get() as HWND;
+        let mut pt = POINT { x: 0, y: 0 };
+        let mut rect = RECT {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        };
+        if GetCursorPos(&mut pt) == 0 || GetWindowRect(hwnd, &mut rect) == 0 {
+            return None;
+        }
+
+        let local_x = (pt.x - rect.left) as f32 / pixels_per_point;
+        let local_y = (pt.y - rect.top) as f32 / pixels_per_point;
+        let inside = interactive_rect.contains(egui::Pos2::new(local_x, local_y));
+
+        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let has_transparent = (ex_style & WS_EX_TRANSPARENT as isize) != 0;
+        if inside && has_transparent {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style & !(WS_EX_TRANSPARENT as isize));
+        } else if !inside && !has_transparent {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style | WS_EX_TRANSPARENT as isize);
+        }
+
+        Some(inside)
     }
 }
 

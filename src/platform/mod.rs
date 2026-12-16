@@ -27,6 +27,23 @@ pub fn configure_island_window(frame: &eframe::Frame, width: f32, height: f32) {
     fallback::configure_island_window(frame, width, height);
 }
 
+/// Make the transparent area outside `interactive_rect` click-through so underlying apps
+/// remain clickable, while returning whether the OS cursor is currently inside `interactive_rect`.
+pub fn update_click_through(
+    frame: &eframe::Frame,
+    interactive_rect: egui::Rect,
+    pixels_per_point: f32,
+) -> Option<bool> {
+    #[cfg(target_os = "macos")]
+    return macos::update_click_through(frame, interactive_rect, pixels_per_point);
+
+    #[cfg(target_os = "windows")]
+    return windows::update_click_through(frame, interactive_rect, pixels_per_point);
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    return fallback::update_click_through(frame, interactive_rect, pixels_per_point);
+}
+
 /// Initialize the OS system tray icon & context menu (macOS menu bar / Windows tray).
 pub fn init_tray() {
     #[cfg(target_os = "macos")]

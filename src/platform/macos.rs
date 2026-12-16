@@ -1,6 +1,8 @@
 use std::cell::RefCell;
 
-use objc2_app_kit::{NSColor, NSScreen, NSStatusWindowLevel, NSView, NSWindowCollectionBehavior};
+use objc2_app_kit::{
+    NSColor, NSEvent, NSScreen, NSStatusWindowLevel, NSView, NSWindowCollectionBehavior,
+};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem};
@@ -59,6 +61,32 @@ pub fn configure_island_window(frame: &eframe::Frame, width: f32, height: f32) {
             );
             ns_window.setFrame_display(target, true);
         }
+    }
+}
+
+pub fn update_click_through(
+    frame: &eframe::Frame,
+    interactive_rect: egui::Rect,
+    _pixels_per_point: f32,
+) -> Option<bool> {
+    let handle = frame.window_handle().ok()?;
+    let RawWindowHandle::AppKit(appkit) = handle.as_raw() else {
+        return None;
+    };
+
+    unsafe {
+        let ns_view_ptr = appkit.ns_view.as_ptr() as *mut NSView;
+        let ns_view = ns_view_ptr.as_ref()?;
+        let ns_window = ns_view.window()?;
+
+        let win_frame = ns_window.frame();
+        let mouse = NSEvent::mouseLocation();
+        let local_x = (mouse.x - win_frame.origin.x) as f32;
+        let local_y = (win_frame.origin.y + win_frame.size.height - mouse.y) as f32;
+
+        let inside = interactive_rect.contains(egui::Pos2::new(local_x, local_y));
+        ns_window.setIgnoresMouseEvents(!inside);
+        Some(inside)
     }
 }
 

@@ -315,10 +315,13 @@ impl eframe::App for NekoIslandApp {
             Vec2::new(self.cur_width, self.cur_height),
         );
 
-        // Hover / Click detection over the island
+        // Hover / Click detection over the island + click-through outside the island
         let interactive_rect = body_rect.expand2(Vec2::new(6.0, headroom + 4.0));
+        let os_hovered =
+            platform::update_click_through(frame, interactive_rect, ctx.pixels_per_point());
         let pointer_pos = ctx.input(|i| i.pointer.hover_pos());
-        let is_hovered = pointer_pos.map(|p| interactive_rect.contains(p)).unwrap_or(false);
+        let egui_hovered = pointer_pos.map(|p| interactive_rect.contains(p)).unwrap_or(false);
+        let is_hovered = os_hovered.unwrap_or(egui_hovered);
         let clicked_inside =
             is_hovered && ctx.input(|i| i.pointer.primary_clicked());
 
@@ -597,11 +600,11 @@ impl eframe::App for NekoIslandApp {
             }
         }
 
-        // Repaint smoothly during animation/urgent states, or once per second for countdowns
-        if animating || self.view_state == IslandViewState::AutoPopup {
+        // Repaint smoothly during animation/urgent states, or poll at 60ms for responsive hover
+        if animating || self.view_state == IslandViewState::AutoPopup || is_hovered {
             ctx.request_repaint();
         } else {
-            ctx.request_repaint_after(std::time::Duration::from_millis(250));
+            ctx.request_repaint_after(std::time::Duration::from_millis(60));
         }
     }
 }
